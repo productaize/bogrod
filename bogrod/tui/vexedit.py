@@ -1,15 +1,17 @@
 import webbrowser
-import yaml
-from bogrod.tui.widgets.modals import InputModal, HelpableMixin
-from bogrod.tui.widgets.radioslist import RadioSelectionList
-from bogrod.util import tryOr, get_vulnerability_url
 from io import StringIO
+
+import yaml
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.screen import Screen
 from textual.widget import Widget
-from textual.widgets import Header, TextArea, SelectionList, OptionList, Footer
+from textual.widgets import Footer, Header, OptionList, SelectionList, TextArea
+
+from bogrod.tui.widgets.modals import HelpableMixin, InputModal
+from bogrod.tui.widgets.radioslist import RadioSelectionList
+from bogrod.util import get_vulnerability_url, tryOr
 
 
 class VulnearabilityEditor(HelpableMixin, Screen):
@@ -100,7 +102,7 @@ class VulnearabilityEditor(HelpableMixin, Screen):
                 self.query_one('#select-template'),
                 self.query_one('#view-vexdata'),
             ]
-        except Exception as e:
+        except Exception:
             pass
         return []
 
