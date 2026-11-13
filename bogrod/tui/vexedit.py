@@ -170,6 +170,8 @@ class VulnearabilityEditor(HelpableMixin, Screen):
             option_list = self.focused
             template = option_list.get_option_at_index(option_list.highlighted).prompt
             self.vex_data = dict(self.vex_templates[template])
+            # set default detail to the name of the template (ease of use)
+            self.vex_data["detail"] = self.vex_data.get("detail", "").strip() or template
             self.on_mount()
             self.action_select_template()
 
