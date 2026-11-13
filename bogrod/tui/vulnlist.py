@@ -110,6 +110,7 @@ class VulnerabilityList(HelpableMixin, Screen):
         table: MultiSelectDataTable
         initial = not hasattr(self, 'vuln_table')
         table = self.vuln_table = self.query_one('#vulnerability-view')
+        self.vuln_table.clear_selected_rows()
         table.cursor_type = 'row'
         self.filter_data()
         data = self.data
@@ -311,6 +312,9 @@ class VulnerabilityList(HelpableMixin, Screen):
 
     def action_edit_vulnerability(self) -> None:
         self.edit_vulnerability(self.data[self.vuln_table.cursor_row]['id'])
+
+    def action_delete_vulnerability(self) -> None:
+        self.delete_vulnerability(self.data[self.vuln_table.cursor_row]['id'])
 
     def action_focus_table(self) -> None:
         self.query_one('#vulnerability-view').focus()
