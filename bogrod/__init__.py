@@ -10,6 +10,7 @@ import yaml
 from yaspin import yaspin
 
 from bogrod import contrib, settings
+from bogrod.analysis.exportcsv import DataExporter
 from bogrod.contrib.aggregator import SBOMAggregator as SBOMAggregator
 from bogrod.controller import Bogrod
 from bogrod.sbom import CycloneDXSBOM as CycloneDXSBOM
@@ -56,6 +57,8 @@ def check_args(argv):
     parser.add_argument('--vex-issues', help='/path/to/vex-issues.yaml')
     parser.add_argument('--upload', help='specify target aggregator to upload sbom and get issues report')
     parser.add_argument('--upload-tentative', action='store_true', help='if specified upload sbom as tentative')
+    parser.add_argument("--export", default=False, help="/path/to/report.csv")
+    parser.add_argument("--check-report", action='store', default=None, help="SBOM ID")
     parser.add_argument("--vex-sources", help='/path/to/openvex.json')
     parser.add_argument(
         "--no-fix-metadata",
@@ -235,11 +238,27 @@ def main(argv=None):
                 else:
                     params[pk] = v
             logger.debug(f'Uploading vex to {args.upload}')
-            aggregator = AggregatorClass(**params)
-            sbomID, report = aggregator.submit(args.projectpath, args.sbom, tentative=args.upload_tentative)
-            with open(args.vex_issues, 'w') as fout:
-                yaml.safe_dump(report, fout)
+            aggregator = AggregatorClass(**params)  # type: SBOMAggregator
+            if args.check_report:
+                sbomID = bogrod.data.get('serialNumber') if args.check_report == '/' else args.check_report
+                sbomID, report = aggregator.check_report(sbomID, timeout=2, interval=30)
+                if not report:
+                    print("No report received. Try again later or check your email")
+                    exit(1)
+            else:
+                sbomID, report = aggregator.submit(
+                    args.projectpath, args.sbom, tentative=args.upload_tentative, timeout=10, interval=30
+                )
+                with open(args.vex_issues, 'w') as fout:
+                    yaml.safe_dump(report, fout)
             aggregator.summary(sbomID, report)
+            exit(0)
+        if args.export:
+            yp.hide()
+            exporter = DataExporter(bogrod._generate_report_data(columns='*', severities='*'))
+            yp.text = 'saving report.csv...'
+            yp.show()
+            exporter.to_csv('report.csv')
             exit(0)
         if args.work:
             yp.hide()

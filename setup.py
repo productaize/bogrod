@@ -15,6 +15,13 @@ dev_deps = [
     'bump2version',
 ]
 
+ai_deps = [
+    'openai',
+    'httpx',
+    'json-repair',
+    'tqdm',
+]
+
 setup(
     name='bogrod',
     version=version,
@@ -39,6 +46,7 @@ setup(
     ],
     entry_points={'console_scripts': ['bogrod=bogrod:main_cli', 'bd=bogrod:main_cli']},
     extras_require={
-        'dev': dev_deps,
+        'dev': dev_deps + ai_deps,
+        'ai': ai_deps,
     },
 )
