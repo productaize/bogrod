@@ -1,20 +1,22 @@
-from pathlib import Path
-
 import json
-import jsonschema
 import logging
 import os
 import re
 import subprocess
 import sys
-import yaml
-from bogrod.util import dict_merge, tabulate_data, tryOr, SafeNoAliasDumper
 from copy import deepcopy
-from jsonschema import ValidationError
-from tabulate import tabulate
+from pathlib import Path
 from tempfile import NamedTemporaryFile
 from textwrap import dedent, wrap
 from uuid import uuid4
+
+import jsonschema
+import yaml
+from jsonschema import ValidationError
+from tabulate import tabulate
+
+from bogrod.contrib.openvex import OpenVexStatements
+from bogrod.util import SafeNoAliasDumper, dict_merge, tabulate_data, tryOr
 
 logger = logging.getLogger(__name__)
 
@@ -62,11 +64,11 @@ class Bogrod:
         self.notes = notes
         self.notes_path = None
         self.sbom_path = sbom_path
-        self.severities = 'critical,high,medium,low,none,unknown'.split(',')
-        self.severities_order = 'critical,high,medium,low,none,unknown'.split(',')
+        self.severities = ['critical', 'high', 'medium', 'low', 'none', 'unknown']
+        self.severities_order = ['critical', 'high', 'medium', 'low', 'none', 'unknown']
         self.vex = vex or {}
         self.grype = grype or {}
-        self.report_columns = 'id,name,severity,state,vector'.split(',')
+        self.report_columns = ['id', 'name', 'severity', 'state', 'vector']
         self.diff_data = {}
 
     def vulnerabilities(self, as_dict=False, severities=None, ordered=False):
@@ -222,12 +224,26 @@ class Bogrod:
         except:
             logger.debug(f"WARNING: could not read --vex-file {path}. Specify -x to create from sbom")
             self.vex = {}
+        else:
+            self.vex = self.vex or {}  # ensure we have a valid dict
         for k, v in self.vex.items():
             if k == 'templates':
                 continue
             if 'state' not in v:
                 v['state'] = 'in_triage'
         return self.vex
+
+    def read_vex_sources(self, path, override=False):
+        self.statements = OpenVexStatements(path)
+        self.statements.read()
+        # index for faster access
+        for vuln_id, stmt in self.statements.vuln.items():
+            analysis = self.vex.setdefault(vuln_id, {})
+            update_analysis = self.statements.as_cyclonedx_vex(vuln_id)
+            if not override:
+                analysis.update(open_vex=update_analysis)
+            else:
+                analysis.update(update_analysis)
 
     def templates(self):
         return self.vex.get('templates', {})
@@ -317,7 +333,8 @@ class Bogrod:
         self.data['vulnerabilities'].append(new_vuln)
         # -- add the new vex entry
         related_vex = self.vex.setdefault(origin_vuln_id, {})
-        new_vex = self.vex.setdefault(vuln_id, deepcopy(related_vex))
+        new_vex = self.vex.setdefault(vuln_id, {})
+        new_vex.update(deepcopy(related_vex))
         byref = {
             'byref': origin_vuln_id,
         }
@@ -328,7 +345,7 @@ class Bogrod:
         new_vex_related.append(related_info) if related_info not in new_vex_related else None
         return new_vex
 
-    def fix_metadata(self):
+    def fix_metadata(self, toplevel=False):
         # fix metadata.component from container image tag
         # -- check if we have a name like repo.domain/image:tag
         # -- if yes, parse into proper .name=image .version=tag
@@ -337,7 +354,7 @@ class Bogrod:
         #    this seems the most appropriate location in order to keep the original
         meta = self.data['metadata']
         if 'component' not in meta:
-            logger.warning(f'no component metadata metadata, adding default')
+            logger.warning('no component metadata metadata, adding default')
             meta['component'] = {
                 'name': Path(self.sbom_path).name.split('.')[0],
                 'type': 'application',
@@ -345,7 +362,7 @@ class Bogrod:
         comp = meta['component']
         raw_comp = deepcopy(comp)
         fixed = False
-        if comp['type'] == 'container':
+        if toplevel and comp['type'] == 'container':
             # use image last-level/basename, not full repo path
             # -- eg. repo.company.com/app/nginx:latest => .name=app/nginx:latest
             #        nginx:latest => .name=nginx:latest
@@ -438,6 +455,7 @@ class Bogrod:
         columns = columns or self.report_columns
         components = components or affects
         diff = self.diff_data
+        matches = self.grype_matches()
         # build list of dict of each vulnerability
         for vuln in self.vulnerabilities():
             severity = self._vuln_severity(vuln)
@@ -487,8 +505,14 @@ class Bogrod:
                 'url': tryOr(lambda: vuln['source'].get('url'), None),
                 'change': diff.get(vuln['id']),
                 'vector': self._vuln_vector(vuln),
+                'locations': ','.join([
+                    v.get('path')
+                    for v in tryOr(
+                        lambda: matches[vuln['id']]['artifact']['locations'], [{'path': '<no grype json file>'}]
+                    )
+                ]),
             }
-            record = {k: record[k] for k in columns}
+            record = {k: record[k] for k in columns} if columns != '*' else record
             data.append(record)
         severity_rank = lambda v: self.severities_order.index(v['severity'])
         data = sorted(data, key=severity_rank)
@@ -592,7 +616,7 @@ class Bogrod:
         all_vuln = self.vulnerabilities(as_dict=True, severities=severities)
         matches = self.grype_matches()
         vex_schema = yaml.dump({
-            k.lower(): '|'.join(v if v else '[]' for v in v.get('enum', ['<text>']))
+            k.lower(): '|'.join(v or '[]' for v in v.get('enum', ['<text>']))
             for k, v in self._get_vex_schema()['definitions'].items()
             if k.lower() in ['state', 'justification', 'response', 'detail']
         }).splitlines()
@@ -616,7 +640,7 @@ class Bogrod:
             try:
                 idx = int(user_idx)
                 vuln_id = data[idx]['id']
-            except Exception as e:
+            except Exception:
                 print("input is invalid, try again.")
                 continue
             self._work_vulnerability(vuln_id, matches, all_vuln, vex_schema)
@@ -719,3 +743,9 @@ class Bogrod:
 
     def has_issues(self):
         return
+
+    def delete_vulnerability(self, vuln_id):
+        for vuln in self.data['vulnerabilities']:
+            if vuln['id'] == vuln_id:
+                self.data['vulnerabilities'].remove(vuln)
+                break

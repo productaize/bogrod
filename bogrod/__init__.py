@@ -1,16 +1,18 @@
-from pathlib import Path
-
 import argparse
-import keyring
 import logging
-import yaml
-from bogrod import contrib, settings
-from bogrod.controller import Bogrod
-from bogrod.sbom import CycloneDXSBOM
 from configparser import ConfigParser
 from contextlib import redirect_stderr
 from io import StringIO
+from pathlib import Path
+
+import keyring
+import yaml
 from yaspin import yaspin
+
+from bogrod import contrib, settings
+from bogrod.contrib.aggregator import SBOMAggregator as SBOMAggregator
+from bogrod.controller import Bogrod
+from bogrod.sbom import CycloneDXSBOM as CycloneDXSBOM
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +56,12 @@ def check_args(argv):
     parser.add_argument('--vex-issues', help='/path/to/vex-issues.yaml')
     parser.add_argument('--upload', help='specify target aggregator to upload sbom and get issues report')
     parser.add_argument('--upload-tentative', action='store_true', help='if specified upload sbom as tentative')
+    parser.add_argument("--vex-sources", help='/path/to/openvex.json')
+    parser.add_argument(
+        "--no-fix-metadata",
+        action="store_true",
+        help='fix metadata by inserting a top-level component without repository name (done by default)',
+    )
     parser.add_argument(
         '-F',
         '--fail-on-issues',
@@ -70,7 +78,8 @@ def main(argv=None):
     args = check_args(argv)
 
     if args.verbose:
-        import http.client as http_client, logging
+        import http.client as http_client
+        import logging
 
         logger.setLevel('DEBUG')
         logging.getLogger().setLevel('DEBUG')
@@ -80,6 +89,7 @@ def main(argv=None):
 
     def write_vex_merge(vex_file):
         bogrod.write_vex(vex_file)
+        bogrod.fix_metadata(toplevel=not args.no_fix_metadata)
         if args.merge_vex:
             prop_data = None
             if args.sbom_properties:
@@ -105,6 +115,7 @@ def main(argv=None):
             args.notes = config[section].get('notes', args.notes)
             args.vex_file = config[section].get('vex_file', args.vex_file)
             args.vex_issues = config[section].get('vex_issues', args.vex_issues)
+            args.vex_sources = config[section].get('vex_sources', args.vex_sources)
             if not Path(args.sbom).exists():
                 args.sbom = config[section].get('sbom', args.sbom)
             args.upload = config[section].get('upload', args.upload)
@@ -168,6 +179,12 @@ def main(argv=None):
             if notes_file.exists():
                 logger.debug(f"Found release notes: {notes_file}")
                 args.notes = notes_file
+        # vex sources
+        if not args.vex_sources:
+            vex_source = Path(args.sbom).parent / (Path(args.sbom).stem.replace('.cdx', '') + '.openvex.json')
+            if vex_source.exists():
+                logger.debug(f"Found open vex source: {vex_source}")
+                args.vex_sources = args.vex_sources
 
     def process():
         if args.severities:
@@ -192,6 +209,8 @@ def main(argv=None):
             bogrod.read_vex(args.vex_file)
         if args.vex_issues:
             bogrod.read_vex_issues(args.vex_issues)
+        if args.vex_sources:
+            bogrod.read_vex_sources(args.vex_sources)
         if args.update_vex:
             vex_file = args.vex_file or args.sbom
             bogrod.update_vex()
@@ -201,6 +220,12 @@ def main(argv=None):
             AggregatorClass = contrib.aggregators[args.upload]
             params = {}
             params_key = args.upload + '.'
+            # read aggregators kwargs from ini file
+            # -- format: <aggregator>.<kwarg>=<value>
+            # -- all kwargs are collected as the params dict and passed as AggregatorClass(**params)
+            # -- values of format 'keyring:service:name' translate to keyring.get_password(service, name)
+            # -- set the keyring password using python -m keyring set service name
+            # -- e.g. foobar.token=keyring:foobar:apikey => keyring.get_password('foobar', 'apikey')
             for k, v in args.aggregators.items():
                 pk = k.replace(params_key, '')
                 if not k.startswith(params_key):
