@@ -50,17 +50,17 @@ release: changes test dist
 	bash -c "grep -qvE '(-rc|-dev)' bogrod/VERSION || (echo 'must be a final release. run make bump-release first'; exit 1)"
 	bash -c 'git checkout -b release-`head -n1 bogrod/VERSION`'
 	bash -c "git add .; git commit -m 'build release'; git push"
-	twine upload --skip-existing --repository pypi-productaize dist/*gz dist/*whl
+	twine upload --skip-existing --repository pypi-productaize-bogrod dist/*gz dist/*whl
 	bash -c "git tag `head -n1 bogrod/VERSION`; git push origin --tags"
-		PIP_UPLOADED_PRIOR_TO=P0D pip install -U https://pypi.org/simple/ bogrod
-		bogrod --version
+	PIP_UPLOADED_PRIOR_TO=P0D pip install -U bogrod
+	bogrod --version
 
 release-test: changes test dist
 	# upload and install
 	bash -c "grep -qE '(-rc)' bogrod/VERSION || (echo 'must be a release candidate (-rc). run make bump-release first'; exit 1)"
 	bash -c 'git checkout -b build-`head -n1 bogrod/VERSION`'
 	bash -c "git add .; git commit -m 'build release test'; git push"
-	twine upload --repository testpypi-productaize dist/*gz dist/*whl
+	twine upload --repository testpypi-productaize-bogrod dist/*gz dist/*whl
 	PIP_UPLOADED_PRIOR_TO=P0D pip install -U --pre -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ bogrod
 	bogrod --version
 
