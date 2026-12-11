@@ -52,6 +52,8 @@ release: changes test dist
 	bash -c "git add .; git commit -m 'build release'; git push"
 	twine upload --skip-existing --repository pypi-productaize dist/*gz dist/*whl
 	bash -c "git tag `head -n1 bogrod/VERSION`; git push origin --tags"
+		PIP_UPLOADED_PRIOR_TO=P0D pip install -U https://pypi.org/simple/ bogrod
+		bogrod --version
 
 release-test: changes test dist
 	# upload and install
@@ -59,7 +61,7 @@ release-test: changes test dist
 	bash -c 'git checkout -b build-`head -n1 bogrod/VERSION`'
 	bash -c "git add .; git commit -m 'build release test'; git push"
 	twine upload --repository testpypi-productaize dist/*gz dist/*whl
-	pip install -U --pre -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ bogrod
+	PIP_UPLOADED_PRIOR_TO=P0D pip install -U --pre -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ bogrod
 	bogrod --version
 
 install-sbom-tools:
