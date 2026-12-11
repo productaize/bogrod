@@ -1,3 +1,14 @@
+0.4.6
+- 39d17c2 fix: submit projectPath on elementaris getSbomReport
+- c55bff6 feat: enable merging with openvex sources
+- 98eadad feat: ability to delete vulnearabilities in sbom
+- b15001f feat: set vex detail default to name of the template
+- dd4cb5e chore: update build
+- 67447fc chore: ruff formatting
+- e0f7ca4 fix: elementaris api adoption
+- 98df457 feat: add snyk vulnerability viewer
+- 4806ff7 prep release 0.4.5
+
 0.4.5
 - d09fe64 fix: elementaris url incorrect
 - 10d770a chore: better logging, remove EPSS scores before elementaris upload
