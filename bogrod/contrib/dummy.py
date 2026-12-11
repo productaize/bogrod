@@ -41,6 +41,6 @@ class DummyAggregator(SBOMAggregator):
             report = {'status': 'does-not-exist'}
         return report
 
-    def get_report(self, sbomID):
+    def get_report(self, sbomID, projectpath=None):
         report = self.progress(sbomID)
         return report
