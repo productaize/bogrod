@@ -20,11 +20,12 @@ class SBOMAggregator:
     def upload_sbom(self, projectpath, sbompath, **kwargs):
         raise NotImplementedError
 
-    def get_report(self, sbomID):
+    def get_report(self, sbomID, projectpath=None):
         """
 
         Args:
             sbomID (str): the sbom ID
+            projectpath (str): the project path to associate with the SBOM (company/component)
 
         Returns:
             dict: the report data
@@ -42,16 +43,16 @@ class SBOMAggregator:
             interval (int): the time to wait between checking the report status
         """
         sbomID = self.upload_sbom(projectpath, sbompath, tentative=tentative)
-        return self.check_report(sbomID, timeout=timeout, interval=interval)
+        return self.check_report(sbomID, projectpath=projectpath, timeout=timeout, interval=interval)
 
-    def check_report(self, sbomID, timeout=None, interval=None):
+    def check_report(self, sbomID, projectpath=None, timeout=None, interval=None):
         report = None
-        timeout = self.report_timeout
-        interval = self.report_interval
+        timeout = timeout or self.report_timeout
+        interval = interval or self.report_interval
         with yaspin(Spinners.dots, color='green') as yp:
-            yp.text = 'uploading'
+            yp.text = 'checking'
             for i in range(timeout):
-                report = self.get_report(sbomID)
+                report = self.get_report(sbomID, projectpath=projectpath)
                 status = report.get('status') or report.get('message') or '(no message received)'
                 eta = report.get('eta', '(no eta)')
                 if 'pending' not in status.lower():
@@ -59,10 +60,10 @@ class SBOMAggregator:
                 for progress in wait(interval):
                     yp.text = f'uploading {sbomID=} {status=} {eta=} [checking again in {progress} seconds]'
             else:
-                yp.text = f"upload aborted due to exceeded timeout of {timeout} seconds"
+                yp.text = f"check aborted due to exceeded timeout of {timeout} seconds"
         return sbomID, report
 
-    def summary(self, sbomID, report=None):
-        report = report or self.get_report(sbomID)
+    def summary(self, sbomID, report=None, projectpath=None):
+        report = report or self.get_report(sbomID, projectpath=projectpath)
         status = report.get('status')
         print(f'upload completed {sbomID=} {status=}')

@@ -67,14 +67,22 @@ class EssentxElementaris(SBOMAggregator):
         data = resp.json()
         return data.get('sbomID') or sbomid
 
-    def get_report(self, sbomID):
-        resp = requests.get(urljoin(f'{self.url}/', f'sbom/reports/{sbomID}'), auth=self.auth)
+    def get_report(self, sbomID, projectpath=None):
+        params = (
+            {
+                'projectPath': projectpath,
+                'id': sbomID,
+            }
+            if projectpath
+            else None
+        )
+        resp = requests.get(urljoin(f'{self.url}/', f'sbom/reports/{sbomID}'), params=params, auth=self.auth)
         data = resp.json()
         self.raise_for_status(resp, data, extra={'sbomID': sbomID})
         return data
 
-    def summary(self, sbomID, report=None):
-        data = report or self.get_report(sbomID)
+    def summary(self, sbomID, report=None, projectpath=None):
+        data = report or self.get_report(sbomID, projectpath=projectpath)
         sbomId = data.get('id')
         status = data.get('status')
         if 'report' not in data:
